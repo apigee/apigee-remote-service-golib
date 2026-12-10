@@ -112,11 +112,19 @@ func authorize(authContext *auth.Context, productsByName map[string]*APIProduct,
 		hintsBuilder.WriteString(hint)
 	}
 
+	paths, err := expandPathInterpretations(path)
+	if err != nil {
+		if hints {
+			addHint(fmt.Sprintf("  invalid path: %v\n", err))
+		}
+		return nil, hintsBuilder.String()
+	}
+
 	for _, name := range authorizedProducts {
 		var prodAPIs []AuthorizedOperation
 		var hint string = "    not found\n"
 		if product, ok := productsByName[name]; ok {
-			prodAPIs, hint = product.authorize(authContext, api, path, method, hints)
+			prodAPIs, hint = product.authorize(authContext, api, paths, method, hints)
 			authorizedOps = append(authorizedOps, prodAPIs...)
 		}
 		if hints && hint != "" {
