@@ -119,7 +119,7 @@ func (oc *OperationConfig) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (oc *OperationConfig) isValidOperation(api, path, method string, hints bool) (valid bool, hint string) {
+func (oc *OperationConfig) isValidOperation(api string, paths []string, method string, hints bool) (valid bool, hint string) {
 	if oc.APISource != api {
 		if hints {
 			hint = fmt.Sprintf("no api: %s", api)
@@ -133,15 +133,25 @@ func (oc *OperationConfig) isValidOperation(api, path, method string, hints bool
 		}
 		return
 	}
-	for _, regexp := range regexps {
-		if regexp.MatchString(path) {
-			valid = true
-			break
+	if len(paths) == 0 {
+		return
+	}
+	for _, p := range paths {
+		matched := false
+		for _, reg := range regexps {
+			if reg.MatchString(p) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			if hints {
+				hint = fmt.Sprintf("no path: %s", p)
+			}
+			return
 		}
 	}
-	if !valid && hints {
-		hint = fmt.Sprintf("no path: %s", path)
-	}
+	valid = true
 	return
 }
 
@@ -286,7 +296,7 @@ func (p *APIProduct) UnmarshalJSON(data []byte) error {
 
 // if OperationGroup, all matching OperationConfigs
 // if no OperationGroup, the API Product if it matches
-func (p *APIProduct) authorize(authContext *auth.Context, api, path, method string, hints bool) (authorizedOps []AuthorizedOperation, hint string) {
+func (p *APIProduct) authorize(authContext *auth.Context, api string, paths []string, method string, hints bool) (authorizedOps []AuthorizedOperation, hint string) {
 	env := authContext.Environment()
 	if _, ok := p.EnvironmentMap[env]; !ok { // the product is not authorized in context environment
 		if hints {
@@ -311,7 +321,7 @@ func (p *APIProduct) authorize(authContext *auth.Context, api, path, method stri
 		}
 		for i, oc := range p.OperationGroup.OperationConfigs {
 			var valid bool
-			valid, hint = oc.isValidOperation(api, path, method, hints)
+			valid, hint = oc.isValidOperation(api, paths, method, hints)
 			if valid {
 				ao := AuthorizedOperation{
 					ID:            fmt.Sprintf("%s-%s-%s-%s", p.Name, env, authContext.DeveloperEmail, authContext.Application),
@@ -344,7 +354,7 @@ func (p *APIProduct) authorize(authContext *auth.Context, api, path, method stri
 
 	// no OperationGroup
 	var valid bool
-	valid, hint = p.isValidOperation(api, path, hints)
+	valid, hint = p.isValidOperation(api, paths, hints)
 	if !valid {
 		return
 	}
@@ -362,18 +372,28 @@ func (p *APIProduct) authorize(authContext *auth.Context, api, path, method stri
 }
 
 // true if valid api for API Product
-func (p *APIProduct) isValidOperation(api, path string, hints bool) (valid bool, hint string) {
+func (p *APIProduct) isValidOperation(api string, paths []string, hints bool) (valid bool, hint string) {
 	for _, v := range p.APIs {
 		if v == api {
-			for _, reg := range p.resourceRegexps {
-				if reg.MatchString(path) {
-					valid = true
+			if len(paths) == 0 {
+				return
+			}
+			for _, ip := range paths {
+				matched := false
+				for _, reg := range p.resourceRegexps {
+					if reg.MatchString(ip) {
+						matched = true
+						break
+					}
+				}
+				if !matched {
+					if hints {
+						hint = fmt.Sprintf("    no path: %s\n", ip)
+					}
 					return
 				}
 			}
-			if hints {
-				hint = fmt.Sprintf("    no path: %s\n", path)
-			}
+			valid = true
 			return
 		}
 	}
